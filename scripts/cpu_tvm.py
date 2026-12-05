@@ -15,7 +15,7 @@ Writes into out_dir/<format>/: the C files and tvmgen_default.h, model.pt (QAT
 checkpoint), model_qdq.onnx; and out_dir/runtime_include/ (TVM headers).
 Prints an accuracy table: Brevitas, the same model in TVM on the host, and PTQ.
 
-Needs the TVM 0.16 venv (~/tvm-env, PYTHONPATH=~/tvm-0.16/python).
+Needs Brevitas, QONNX and TVM 0.16.
 Use:  make -C simplyv_ddr_nexys/sw/SoC/examples/ae_ride gen MODEL=tvm_bw8a8
 or    from scripts.cpu_tvm import export_tvm
       export_tvm("<out_dir>")
@@ -35,11 +35,11 @@ import tvm
 from tvm import relay
 from tvm.relay.backend import Executor, Runtime
 
-from lib.utils import load_model
+from lib.utils import load_model, get_fhi_windows, ride_separation
 from lib.model import DAEParam
 from lib.fixed_features import fixed_features, to_fixed, SCALE
-from scripts.common import MODEL_PATH, _all_windows
 
+MODEL_PATH = "models/daeparam_fhi.pt"
 FORMATS = ("bw8a8", "bw4a8")
 QAT_EPOCHS, QAT_LR, QAT_BATCH = 30, 1e-4, 64
 RUNTIME_HEADERS = ("tvm/runtime/c_runtime_api.h", "tvm/runtime/c_backend_api.h", "dlpack/dlpack.h")
@@ -48,16 +48,14 @@ RUNTIME_HEADERS = ("tvm/runtime/c_runtime_api.h", "tvm/runtime/c_backend_api.h",
 # ---------------------------------------------------------------- data, scoring
 
 def _data():
-    windows, tags = _all_windows()
+    windows, tags = get_fhi_windows()
     x = (np.stack([fixed_features(to_fixed(w)) for w in windows]) / SCALE).astype(np.float32)
-    return x, np.array(tags)
+    return x, tags
 
 
 def _row(score, tags, ref):
-    h = [score[(tags[:, 0] == 0) & (tags[:, 1] == n)].mean() for n in range(1, 11)]
-    f = [score[(tags[:, 0] == 1) & (tags[:, 1] == n)].mean() for n in range(1, 11)]
-    err = np.mean(np.abs(score - ref) / ref) * 100
-    return max(h), min(f), err
+    h, f = ride_separation(tags, score)
+    return h, f, np.mean(np.abs(score - ref) / ref) * 100
 
 
 def _score(recon, x):
@@ -333,9 +331,9 @@ def export_tvm(out_dir, model_path=MODEL_PATH, formats=FORMATS):
         _io_header(io, os.path.join(out_dir, fmt + "-int", "ae_tvm_io.h"))
         shutil.rmtree(work)
 
+        rows.append((fmt, "ptq", *ptq))
         rows.append((fmt, "torch", *_row(_score(recon, x), tags, ref_score)))
         rows.append((fmt, "tvm", *_row(_score(host, x), tags, ref_score)))
-        rows.append((fmt, "ptq", *ptq))
 
     print("%-9s %-6s %9s %9s %9s %10s" % ("format", "by", "healthy", "faulty", "margin", "score err"))
     for fmt, by, h, f, err in rows:

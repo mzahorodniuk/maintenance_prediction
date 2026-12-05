@@ -1,8 +1,10 @@
 # ---- Python ----
 __pycache__/
 *.pyc
+.venv
 .venv/
 .venv-*/
+.pkl_memoize_py3/
 .claude/
 # ---- GHDL / GTKWave build artifacts ----
 # NB: bitstream.bit, design.json and implementation.txt ARE tracked on purpose --

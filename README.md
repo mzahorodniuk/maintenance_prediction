@@ -16,20 +16,22 @@ Everything runs on CPU (PyTorch CPU build), hence the name.
 ## 1. Quick start
 
 ```bash
-cd /home/misha/AutoencoderCPU
-
-# One-time setup (a .venv already exists in the repo)
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
+cd ~/maintenance_prediction
+source ~/.venvs/ml/bin/activate
 
 # Run whichever experiment is enabled in main.py
 python main.py
 ```
 
-The existing `.venv/` is Python 3.10.12 with torch 2.14.0+cpu, numpy 2.2.6,
-scipy, matplotlib and tqdm already installed, so `source .venv/bin/activate`
-is usually enough.
+The Python environments live in `~/.venvs/`:
+
+| venv | Python, key packages | used for |
+|---|---|---|
+| `~/.venvs/ml` | 3.12, torch 2.14, numpy 2.5, onnx, onnxruntime | everything float: `main.py`, `train_fp32.py`, `deep_ae.py`, `conv_ae*.py`, `cpu_fp32.py` |
+| `~/.venvs/quant` | 3.10, torch 2.1.2, brevitas 0.13.4, qonnx 0.4.0, TVM 0.16 | quantised models: `lib/qmodel.py`, `scripts/fpga_qonnx.py`, `scripts/cpu_tvm.py` |
+
+To build `ml` from scratch:
+`python3.12 -m venv ~/.venvs/ml && ~/.venvs/ml/bin/pip install -r requirements.txt`.
 
 > **Requires a display.** Most experiments call `plt.show()`, which blocks until
 > the window is closed. Over SSH use `ssh -X`, or set `MPLBACKEND=Agg` and
@@ -67,7 +69,7 @@ for training and which for test are **hardcoded inside each function** in
 
 | Constant | Value | Meaning |
 |---|---|---|
-| `WINDOW_SIZE` | `208` | Samples per analysis window (0.5 s at 416 Hz) |
+| `WINDOW_SIZE` | `208` | Samples per analysis window (1 s at 208 Hz) |
 | `STEP_SIZE` | `104` | Hop between **training** windows (50 % overlap) |
 | eval hop | `1` or `10` | Hop used when scoring a ride (dense sliding window) |
 | batch size | `64` (train) / `1` (eval) | `DataLoader` batch |
@@ -91,8 +93,8 @@ columns = `x, y, z` acceleration in g.
 | `FHI.npz` | 10 | ~10 200–14 000 | **Healthy** reference elevator for the fault study |
 | `FHI-BREAK.npz` | 10 | ~10 700–12 500 | **Same elevator with an induced brake fault** |
 
-Sampling rate is **416 Hz** (it appears explicitly only in
-`get_slice_envelope`, as `fs = 416`). Amplitudes are roughly ±1.4 g on GTZH/OVGU
+Sampling rate is **208 Hz** (it appears explicitly only in
+`get_slice_envelope`, as `fs = 208`). Amplitudes are roughly ±1.4 g on GTZH/OVGU
 and ±0.9 g on the FHI sets.
 
 Indexing helper: `get_indexed_sample_from_data(file, number)` is **1-based** —
@@ -111,7 +113,7 @@ Indexing helper: `get_indexed_sample_from_data(file, number)` is **1-based** —
       ├─ get_window_slices_from_sample(data, size, step)   → list of (208,3) windows
       │
       ├─ optional: z_score_slices()   per-window, per-axis z-score  (present, mostly disabled)
-      ├─ optional: get_slice_envelope()  |x|,|y| + 104 Hz Butterworth LP, z LP only
+      ├─ optional: get_slice_envelope()  |x|,|y| + 52 Hz Butterworth LP, z LP only
       │
       ├─ Dataset wrapper  (chooses the representation)
       │     ElevatorSlices        → flatten (208,3) column-major → 624-vector      [DAE]
@@ -209,7 +211,7 @@ HS. Writes `conv_ae_fault_test.csv`.
 
 ### `conv_ae_amp_signals()` / `conv_ae_amp_signals_fault_test()`
 Same as above but the input is the **envelope** (`get_slice_envelope`): rectify
-x and y, then a 2nd-order Butterworth low-pass at 104 Hz; z is low-passed
+x and y, then a 2nd-order Butterworth low-pass at 52 Hz; z is low-passed
 without rectification. Writes `conv_ae_amp_signals_fault_test.csv`.
 
 `conv_ae_amp_signals_test()` is a visual check of the envelope only — no

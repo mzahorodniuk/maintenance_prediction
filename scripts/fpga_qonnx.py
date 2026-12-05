@@ -15,9 +15,9 @@ Writes into out_dir:
   qat_state.pt                  QAT checkpoint
   golden_w<W>a<A>.npz           features, reconstruction and score (dataset and random)
 
-Needs Brevitas and QONNX (venv ~/tvm-env). From the repo root:
-    ~/tvm-env/bin/python -m scripts.fpga_qonnx --model models/daeparam_fhi.pt --out <dir>
-Used by ~/riscv_co-processor_nexys (step 18).
+Needs Brevitas and QONNX. From the repo root:
+    python -m scripts.fpga_qonnx --model models/daeparam_fhi.pt --out <dir>
+Used by riscv_co-processor_nexys.
 """
 import argparse
 import os
@@ -28,28 +28,21 @@ import onnx
 import torch
 import torch.nn as nn
 
-from lib.utils import load_model
+from lib.utils import load_model, get_fhi_windows, ride_separation
 from lib.model import DAEParam
 from lib.fixed_features import fixed_features, to_fixed, SCALE
 from lib.qmodel import QDAEParam
 from lib.qonnx_int import QonnxInt, score as int_score
-from scripts.common import MODEL_PATH, _all_windows
 
+MODEL_PATH = "models/daeparam_fhi.pt"
 QAT_EPOCHS, QAT_LR, QAT_BATCH = 30, 1e-4, 64
 N_RANDOM = 4096
 
 
 def _features():
-    windows, tags = _all_windows()
+    windows, tags = get_fhi_windows()
     feats = np.stack([fixed_features(to_fixed(w)) for w in windows]).astype(np.int64)
-    return feats, np.array(tags)
-
-
-def ride_separation(tags, score):
-    """(healthy max, faulty min) of the per-ride mean score"""
-    h = [score[(tags[:, 0] == 0) & (tags[:, 1] == n)].mean() for n in range(1, 11)]
-    f = [score[(tags[:, 0] == 1) & (tags[:, 1] == n)].mean() for n in range(1, 11)]
-    return max(h), min(f)
+    return feats, tags
 
 
 def _torch_score(model, x):

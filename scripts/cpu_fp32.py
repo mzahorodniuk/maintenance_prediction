@@ -22,12 +22,11 @@ import numpy as np
 import onnxruntime as ort
 import torch
 
-from lib.utils import load_model
+from lib.utils import load_model, get_fhi_windows, ride_separation
 from lib.model import DAEParam
 from lib.fixed_features import fixed_features, to_fixed, SCALE
-from scripts.common import MODEL_PATH, _all_windows
 
-FORMATS = ("fp32",)
+MODEL_PATH = "models/daeparam_fhi.pt"
 
 
 def _torch_export(model, path):
@@ -48,12 +47,11 @@ def _run(path, x):
     return np.concatenate([s.run(None, {"feat": v[None]})[0] for v in x])
 
 
-def export_onnx(out_dir, model_path=MODEL_PATH, formats=FORMATS):
+def export_onnx(out_dir, model_path=MODEL_PATH):
     os.makedirs(out_dir, exist_ok=True)
     ae = load_model(DAEParam(21), model_path)
-    windows, tags = _all_windows()
-    tags = np.array(tags)
-    x = (np.stack([fixed_features(to_fixed(w)) for w in windows]) / SCALE).astype(np.float32)
+    windows, tags = get_fhi_windows()
+    x =(np.stack([fixed_features(to_fixed(w)) for w in windows]) / SCALE).astype(np.float32)
 
     path = os.path.join(out_dir, "daeparam_fp32.onnx")
     _torch_export(ae, path)
@@ -62,12 +60,11 @@ def export_onnx(out_dir, model_path=MODEL_PATH, formats=FORMATS):
     with torch.no_grad():
         ref_score = np.abs(ae(torch.from_numpy(x)).numpy() - x).sum(1) * SCALE
     score = np.abs(_run(path, x) - x).sum(1) * SCALE
-    h = [score[(tags[:, 0] == 0) & (tags[:, 1] == n)].mean() for n in range(1, 11)]
-    f = [score[(tags[:, 0] == 1) & (tags[:, 1] == n)].mean() for n in range(1, 11)]
+    h, f = ride_separation(tags, score)
     err = np.mean(np.abs(score - ref_score) / ref_score) * 100
 
     print("%-11s %9s %9s %9s %10s  %s" % ("format", "healthy", "faulty", "margin", "score err", "by"))
-    print("%-11s %9.1f %9.1f %+9.1f %9.2f%%  %s" % ("fp32", max(h), min(f), min(f) - max(h), err, "ort"))
+    print("%-11s %9.1f %9.1f %+9.1f %9.2f%%  %s" % ("fp32", h, f, f - h, err, "ort"))
     print("(healthy = highest healthy ride mean, faulty = lowest faulty ride mean, Q2.14 units;"
           " score err = mean |score - PyTorch fp32 score| / score)")
     print("wrote %s/ae_model_fp32.c" % out_dir)

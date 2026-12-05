@@ -15,7 +15,5 @@ if __name__ == "__main__":
     #conv_ae_amp_signals_fault_test()
 
 
-    # deep_ae_param()
-    # deep_ae_param_fault_test()
-
-        
+    # deep_ae_param() -> train_fp32.py
+    # deep_ae_param_fault_test() -> train_fp32.py

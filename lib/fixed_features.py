@@ -7,30 +7,14 @@ except the correlation denominator.
 
 Format
 ------
-Input samples are int16 in Q2.14 (value = raw / 16384, range +-2.0). The FHI
-data set peaks at |x| = 1.016, so Q2.14 fits with headroom while Q1.15 would
-clip. All 21 output features are returned as Q2.14 raw ints.
+Input samples are int16 in Q2.14 (value = raw / 16384, range +-2.0). All 21
+output features are returned as Q2.14 raw ints.
 
-Why the exact moment forms matter
----------------------------------
-The obvious formulation
-
-    var = E[X^2] - E[X]^2
-    cov = E[XY]  - E[X]E[Y]
-
-rounds the means to Q2.14 *before* subtracting. For the z axis (mean 0.846,
-std 0.29) and for all three correlations the subtraction cancels away most of
-the significant bits, so the rounding error in the mean dominates the result.
-Measured on the FHI windows that gives **10.4% error on corr_xz**.
-
-Using the exact integer forms instead, which never round before subtracting:
+Variance and covariance use the exact integer forms, which never round before
+subtracting (in corr = cov/(sx*sy) the N^2 cancels):
 
     N^2 * var = N*sum(x^2) - sum(x)^2
     N^2 * cov = N*sum(xy)  - sum(x)*sum(y)
-
-and noting that corr = cov/(sx*sy) lets the N^2 cancel entirely, the same
-measurement gives **0.052%** -- a 200x improvement, and now at the Q2.14
-quantisation floor rather than algorithm-limited.
 
 Range analysis (all fit in int64):
     sum(x^2)        <= 208 * 2^30      ~ 2^37.7

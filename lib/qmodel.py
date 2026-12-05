@@ -2,10 +2,8 @@
 
 Every scale is a power of two and every zero point is 0, so each tensor is a
 plain fixed-point number: hls4ml maps it to an ap_fixed and FINN to integer
-thresholds, with no per-channel rescaling left over. Activations round with
-FLOOR (an arithmetic shift in hardware), which QONNX, hls4ml (AP_TRN) and FINN
-(thresholds moved by half a step) all compute the same way; ROUND would leave
-the tools to disagree on exact ties.
+thresholds. Activations round with FLOOR (an arithmetic shift in hardware),
+which QONNX, hls4ml (AP_TRN) and FINN all compute the same way.
 
     tensor      quantizer                                  codes
     input       16 bit, scale 2^-14 (constant)             Q2.14, the features as computed

@@ -78,6 +78,23 @@ def get_window_slices_from_data(file, w_size, w_step): #TODO anzahl an fahrten z
         slices += get_window_slices_from_sample(sample, w_size, w_step)
     return slices
 
+def get_fhi_windows(w_size=208, w_step=104):
+    """Every window of the FHI (healthy) and FHI-BREAK (faulty) rides 1-10, and
+    per window its (label, ride): label 0 = healthy, 1 = faulty."""
+    windows, tags = [], []
+    for label, file in ((0, "data/FHI.npz"), (1, "data/FHI-BREAK.npz")):
+        for n in range(1, 11):
+            ws = get_window_slices_from_sample(get_indexed_sample_from_data(file, n), w_size, w_step)
+            windows += ws
+            tags += [(label, n)] * len(ws)
+    return windows, np.array(tags)
+
+def ride_separation(tags, score):
+    """(highest healthy, lowest faulty) per-ride mean score"""
+    h = [score[(tags[:, 0] == 0) & (tags[:, 1] == n)].mean() for n in range(1, 11)]
+    f = [score[(tags[:, 0] == 1) & (tags[:, 1] == n)].mean() for n in range(1, 11)]
+    return max(h), min(f)
+
 def print_traindata_parameter(dataset_loader):
     print("-----------------------")
     print(" Trainingdata:")
@@ -280,8 +297,8 @@ def get_slice_envelope(slice):
     y_abs = np.abs(y)
     z_abs = np.abs(z) # Problem: keine null durchgänge mehr
 
-    fs = 416
-    fc = 104
+    fs = 208
+    fc = 52
     n = 2
     b, a = signal.butter(n, fc / (fs * 0.5), btype="lowpass")
 
